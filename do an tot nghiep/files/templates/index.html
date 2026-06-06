@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Giám sát nhiệt độ - độ ẩm</title>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #eef2f7;
+            color: #1f2937;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 40px auto;
+            padding: 20px;
+        }
+
+        .title {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .title h1 {
+            margin: 0;
+            font-size: 32px;
+            color: #111827;
+        }
+
+        .title p {
+            color: #6b7280;
+            margin-top: 8px;
+        }
+
+        .status-box {
+            text-align: center;
+            margin-bottom: 25px;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 8px 18px;
+            border-radius: 20px;
+            font-weight: bold;
+            background: #dc2626;
+            color: white;
+        }
+
+        .status.online {
+            background: #16a34a;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 25px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+            text-align: center;
+        }
+
+        .card h2 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #6b7280;
+        }
+
+        .value {
+            font-size: 42px;
+            font-weight: bold;
+            color: #2563eb;
+        }
+
+        .unit {
+            font-size: 22px;
+            color: #374151;
+        }
+
+        .info {
+            margin-top: 30px;
+            background: white;
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+        }
+
+        .info p {
+            font-size: 17px;
+            margin: 10px 0;
+        }
+
+        /* ======================================================
+           PANEL ĐIỀU KHIỂN AUTO / MANUAL
+        ====================================================== */
+        .control-section-title {
+            margin-top: 45px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .control-section-title h2 {
+            font-size: 28px;
+            margin: 0;
+            color: #111827;
+        }
+
+        .control-section-title p {
+            margin-top: 8px;
+            color: #6b7280;
+        }
+
+        .control-card {
+            background: white;
+            border-radius: 16px;
+            padding: 28px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+            margin-bottom: 30px;
+        }
+
+        /* Toggle Auto / Manual */
+        .mode-toggle {
+            display: flex;
+            background: #f3f4f6;
+            border-radius: 10px;
+            padding: 5px;
+            gap: 5px;
+            margin-bottom: 24px;
+            max-width: 360px;
+        }
+
+        .mode-btn {
+            flex: 1;
+            padding: 12px 0;
+            border: none;
+            border-radius: 7px;
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 0.4px;
+            cursor: pointer;
+            transition: background 0.2s, color 0.2s, box-shadow 0.2s;
+            background: transparent;
+            color: #9ca3af;
+        }
+
+        .mode-btn.active-auto {
+            background: #2563eb;
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(37,99,235,0.30);
+        }
+
+        .mode-btn.active-manual {
+            background: #f59e0b;
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(245,158,11,0.30);
+        }
+
+        /* Thông tin chế độ hiện tại */
+        .mode-info {
+            font-size: 15px;
+            color: #6b7280;
+            margin-bottom: 20px;
+        }
+
+        .mode-info span {
+            font-weight: 700;
+            color: #111827;
+        }
+
+        /* Khu vực điều khiển quạt (chỉ hiện khi Manual) */
+        .fan-control {
+            display: none;
+            align-items: center;
+            gap: 24px;
+            flex-wrap: wrap;
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 20px 24px;
+        }
+
+        .fan-control.visible {
+            display: flex;
+        }
+
+        .fan-state {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .fan-state-label {
+            font-size: 13px;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+
+        .fan-badge {
+            display: inline-block;
+            padding: 6px 18px;
+            border-radius: 20px;
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        .fan-badge.on  { background: #dcfce7; color: #16a34a; }
+        .fan-badge.off { background: #fee2e2; color: #dc2626; }
+
+        /* Nút bật / tắt quạt */
+        .fan-toggle-btn {
+            padding: 13px 32px;
+            border: none;
+            border-radius: 10px;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+            white-space: nowrap;
+        }
+
+        .fan-toggle-btn:active {
+            transform: scale(0.97);
+        }
+
+        .fan-toggle-btn.btn-turn-on {
+            background: #16a34a;
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(22,163,74,0.25);
+        }
+
+        .fan-toggle-btn.btn-turn-on:hover  { background: #15803d; }
+
+        .fan-toggle-btn.btn-turn-off {
+            background: #dc2626;
+            color: #fff;
+            box-shadow: 0 2px 10px rgba(220,38,38,0.25);
+        }
+
+        .fan-toggle-btn.btn-turn-off:hover { background: #b91c1c; }
+
+        .fan-hint {
+            font-size: 13px;
+            color: #9ca3af;
+        }
+
+        /* Thông báo lỗi */
+        .control-msg {
+            margin-top: 12px;
+            font-size: 13px;
+            color: #dc2626;
+            min-height: 18px;
+        }
+
+        /* ====================================================== */
+
+        .section-title {
+            margin-top: 45px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .section-title h2 {
+            font-size: 28px;
+            margin: 0;
+            color: #111827;
+        }
+
+        .section-title p {
+            margin-top: 8px;
+            color: #6b7280;
+        }
+
+        .chart-card {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+            margin-bottom: 25px;
+        }
+
+        .chart-card h3 {
+            margin-top: 0;
+            font-size: 20px;
+            color: #374151;
+        }
+
+        canvas {
+            width: 100%;
+            height: 360px;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            background: white;
+        }
+
+        .history-info {
+            background: white;
+            border-radius: 16px;
+            padding: 18px 24px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+            margin-bottom: 30px;
+        }
+
+        .history-info p {
+            margin: 8px 0;
+            font-size: 16px;
+        }
+
+        .history-line {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .export-btn {
+            display: inline-block;
+            text-decoration: none;
+            background: #16a34a;
+            color: white;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .export-btn:hover { background: #15803d; }
+
+        .note {
+            color: #6b7280;
+            font-size: 15px !important;
+        }
+
+        .empty {
+            text-align: center;
+            color: #dc2626;
+            font-weight: bold;
+            margin-top: 15px;
+        }
+
+        @media (max-width: 768px) {
+            .cards { grid-template-columns: 1fr; }
+            .value { font-size: 36px; }
+            .container { margin: 20px auto; }
+            .fan-control { flex-direction: column; align-items: flex-start; }
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <!-- Tiêu đề -->
+    <div class="title">
+        <h1>Hệ thống giám sát nhiệt độ - độ ẩm</h1>
+        <p>Dữ liệu nhận từ Arduino / UNO qua module EP20 LAN</p>
+    </div>
+
+    <!-- Trạng thái kết nối -->
+    <div class="status-box">
+        <span id="status" class="status">NO DATA</span>
+    </div>
+
+    <!-- Cards dữ liệu -->
+    <div class="cards">
+        <div class="card">
+            <h2>POS</h2>
+            <div class="value" id="pos">---</div>
+        </div>
+        <div class="card">
+            <h2>Nhiệt độ</h2>
+            <div>
+                <span class="value" id="temperature">--</span>
+                <span class="unit">°C</span>
+            </div>
+        </div>
+        <div class="card">
+            <h2>Độ ẩm</h2>
+            <div>
+                <span class="value" id="humidity">--</span>
+                <span class="unit">%</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Thông tin thời gian -->
+    <div class="info">
+        <p><b>Thời gian thiết bị:</b> <span id="device_time">--:--</span></p>
+        <p><b>Ngày thiết bị:</b> <span id="device_date">----/--/--</span></p>
+        <p><b>Thời gian server nhận:</b> <span id="server_time">--:--:--</span></p>
+    </div>
+
+    <!-- ======================================================
+         ĐIỀU KHIỂN QUẠT
+    ====================================================== -->
+    <div class="control-section-title">
+        <h2>Điều khiển quạt</h2>
+        <p>Chọn chế độ tự động hoặc điều khiển thủ công</p>
+    </div>
+
+    <div class="control-card">
+
+        <!-- Toggle Auto / Manual -->
+        <div class="mode-toggle">
+            <button class="mode-btn active-auto" id="btnAuto"   onclick="setMode('auto')">
+                🤖 Tự động (Auto)
+            </button>
+            <button class="mode-btn"             id="btnManual" onclick="setMode('manual')">
+                🖐 Thủ công (Manual)
+            </button>
+        </div>
+
+        <!-- Mô tả chế độ hiện tại -->
+        <p class="mode-info" id="modeDesc">
+            Chế độ hiện tại: <span>Tự động</span> — Quạt tự bật/tắt theo nhiệt độ (ngưỡng 28 °C).
+        </p>
+
+        <!-- Khu vực bật/tắt quạt (chỉ hiện khi Manual) -->
+        <div class="fan-control" id="fanControl">
+            <div class="fan-state">
+                <span class="fan-state-label">Trạng thái quạt</span>
+                <span class="fan-badge off" id="fanBadge">TẮT</span>
+            </div>
+
+            <button class="fan-toggle-btn btn-turn-on" id="fanBtn" onclick="toggleFan()">
+                🔌 BẬT QUẠT
+            </button>
+
+            <span class="fan-hint">Lệnh được gửi tới Arduino ngay lập tức.</span>
+        </div>
+
+        <div class="control-msg" id="controlMsg"></div>
+    </div>
+    <!-- ====================================================== -->
+
+    <!-- Biểu đồ lịch sử -->
+    <div class="section-title">
+        <h2>Biểu đồ lịch sử</h2>
+        <p>Dữ liệu được tự động lưu mỗi 30 giây khi trạng thái ONLINE</p>
+    </div>
+
+    <div class="chart-card">
+        <h3>Nhiệt độ (°C)</h3>
+        <canvas id="tempChart" width="1000" height="360"></canvas>
+    </div>
+
+    <div class="chart-card">
+        <h3>Độ ẩm (%)</h3>
+        <canvas id="humChart" width="1000" height="360"></canvas>
+    </div>
+
+    <div class="history-info">
+        <p class="history-line">
+            <b>Số bản ghi lịch sử:</b>
+            <span id="recordCount">0</span>
+            <a href="/export-excel" class="export-btn">Xuất file Excel</a>
+        </p>
+        <p><b>Bản ghi mới nhất:</b> <span id="latestHistoryTime">---</span></p>
+        <p class="note">Biểu đồ chỉ hiển thị 15 bản ghi mới nhất. File Excel chứa toàn bộ lịch sử.</p>
+        <div id="emptyMessage" class="empty"></div>
+    </div>
+
+</div><!-- /container -->
+
+<script>
+    /* ========================================================
+       DỮ LIỆU CẢM BIẾN
+    ======================================================== */
+    async function loadData() {
+        try {
+            const res = await fetch("/api/latest?t=" + Date.now(), { cache: "no-store" });
+            const data = await res.json();
+
+            document.getElementById("pos").innerText         = data.pos;
+            document.getElementById("temperature").innerText = data.temperature;
+            document.getElementById("humidity").innerText    = data.humidity;
+            document.getElementById("device_time").innerText = data.device_time;
+            document.getElementById("device_date").innerText = data.device_date;
+            document.getElementById("server_time").innerText = data.server_time;
+
+            const statusEl = document.getElementById("status");
+            statusEl.innerText = data.status;
+            statusEl.classList.toggle("online", data.status === "ONLINE");
+        } catch (e) {
+            console.log("Lỗi tải dữ liệu hiện tại:", e);
+        }
+    }
+
+    /* ========================================================
+       ĐIỀU KHIỂN AUTO / MANUAL
+    ======================================================== */
+    let _mode = "auto";
+    let _fan  = false;
+
+    async function loadControlState() {
+        try {
+            const res = await fetch("/api/control");
+            if (!res.ok) return;
+            const data = await res.json();
+            _mode = data.mode;
+            _fan  = data.fan;
+            renderControl();
+        } catch (e) {
+            console.warn("Không lấy được trạng thái điều khiển:", e);
+        }
+    }
+
+    async function setMode(mode) {
+        showMsg("");
+        try {
+            const res = await fetch("/api/control/mode", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ mode })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                _mode = data.control.mode;
+                _fan  = data.control.fan;
+                renderControl();
+            } else {
+                showMsg(data.message || "Lỗi không xác định");
+            }
+        } catch (e) {
+            showMsg("Lỗi kết nối server");
+        }
+    }
+
+    async function toggleFan() {
+        showMsg("");
+        try {
+            const res = await fetch("/api/control/fan", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ fan: !_fan })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                _fan = data.control.fan;
+                renderControl();
+            } else {
+                showMsg(data.message || "Lỗi không xác định");
+            }
+        } catch (e) {
+            showMsg("Lỗi kết nối server");
+        }
+    }
+
+    function renderControl() {
+        const btnAuto   = document.getElementById("btnAuto");
+        const btnManual = document.getElementById("btnManual");
+        const fanCtrl   = document.getElementById("fanControl");
+        const fanBadge  = document.getElementById("fanBadge");
+        const fanBtn    = document.getElementById("fanBtn");
+        const modeDesc  = document.getElementById("modeDesc");
+
+        // Highlight nút chế độ
+        btnAuto.className   = "mode-btn" + (_mode === "auto"   ? " active-auto"   : "");
+        btnManual.className = "mode-btn" + (_mode === "manual" ? " active-manual" : "");
+
+        // Mô tả
+        if (_mode === "auto") {
+            modeDesc.innerHTML = 'Chế độ hiện tại: <span>Tự động</span> — Quạt tự bật/tắt theo nhiệt độ (ngưỡng 28 °C).';
+            fanCtrl.classList.remove("visible");
+        } else {
+            modeDesc.innerHTML = 'Chế độ hiện tại: <span>Thủ công</span> — Bạn kiểm soát hoàn toàn trạng thái quạt.';
+            fanCtrl.classList.add("visible");
+        }
+
+        // Badge và nút quạt
+        if (_fan) {
+            fanBadge.textContent = "ĐANG BẬT";
+            fanBadge.className   = "fan-badge on";
+            fanBtn.textContent   = "⏹ TẮT QUẠT";
+            fanBtn.className     = "fan-toggle-btn btn-turn-off";
+        } else {
+            fanBadge.textContent = "TẮT";
+            fanBadge.className   = "fan-badge off";
+            fanBtn.textContent   = "🔌 BẬT QUẠT";
+            fanBtn.className     = "fan-toggle-btn btn-turn-on";
+        }
+    }
+
+    function showMsg(msg) {
+        document.getElementById("controlMsg").textContent = msg;
+    }
+
+    /* ========================================================
+       BIỂU ĐỒ LỊCH SỬ
+    ======================================================== */
+    function drawLineChart(canvasId, labels, values, unit) {
+        const canvas = document.getElementById(canvasId);
+        const ctx    = canvas.getContext("2d");
+        const width  = canvas.width;
+        const height = canvas.height;
+
+        ctx.clearRect(0, 0, width, height);
+
+        if (!values || values.length === 0) {
+            ctx.font      = "18px Arial";
+            ctx.fillStyle = "#dc2626";
+            ctx.fillText("Chưa có dữ liệu lịch sử", 30, 50);
+            return;
+        }
+
+        const paddingLeft   = 65;
+        const paddingRight  = 30;
+        const paddingTop    = 30;
+        const paddingBottom = 65;
+
+        const chartWidth  = width  - paddingLeft - paddingRight;
+        const chartHeight = height - paddingTop  - paddingBottom;
+
+        let minVal = Math.min(...values);
+        let maxVal = Math.max(...values);
+
+        if (minVal === maxVal) { minVal -= 1; maxVal += 1; }
+
+        const range = maxVal - minVal;
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.strokeStyle = "#374151";
+        ctx.lineWidth   = 1;
+        ctx.beginPath();
+        ctx.moveTo(paddingLeft, paddingTop);
+        ctx.lineTo(paddingLeft, height - paddingBottom);
+        ctx.lineTo(width - paddingRight, height - paddingBottom);
+        ctx.stroke();
+
+        ctx.font        = "13px Arial";
+        ctx.fillStyle   = "#374151";
+        ctx.strokeStyle = "#e5e7eb";
+
+        const ySteps = 5;
+        for (let i = 0; i <= ySteps; i++) {
+            const y     = paddingTop + (chartHeight / ySteps) * i;
+            const value = maxVal - (range / ySteps) * i;
+            ctx.beginPath();
+            ctx.moveTo(paddingLeft, y);
+            ctx.lineTo(width - paddingRight, y);
+            ctx.stroke();
+            ctx.fillText(value.toFixed(1) + " " + unit, 8, y + 4);
+        }
+
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth   = 3;
+        ctx.beginPath();
+
+        values.forEach((value, index) => {
+            const x = paddingLeft + (chartWidth / Math.max(values.length - 1, 1)) * index;
+            const y = paddingTop  + ((maxVal - value) / range) * chartHeight;
+            index === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = "#2563eb";
+        values.forEach((value, index) => {
+            const x = paddingLeft + (chartWidth / Math.max(values.length - 1, 1)) * index;
+            const y = paddingTop  + ((maxVal - value) / range) * chartHeight;
+            ctx.beginPath();
+            ctx.arc(x, y, 4, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        ctx.fillStyle = "#374151";
+        ctx.font      = "12px Arial";
+        const labelStep = Math.max(1, Math.floor(labels.length / 6));
+        labels.forEach((label, index) => {
+            if (index % labelStep === 0 || index === labels.length - 1) {
+                const x = paddingLeft + (chartWidth / Math.max(labels.length - 1, 1)) * index;
+                ctx.save();
+                ctx.translate(x - 15, height - 35);
+                ctx.rotate(-Math.PI / 5);
+                ctx.fillText(label, 0, 0);
+                ctx.restore();
+            }
+        });
+    }
+
+    async function loadHistory() {
+        try {
+            const res     = await fetch("/api/history?t=" + Date.now(), { cache: "no-store" });
+            const payload = await res.json();
+
+            const total   = payload.total   || 0;
+            const records = payload.records || [];
+
+            document.getElementById("recordCount").innerText = total;
+
+            if (records.length === 0) {
+                document.getElementById("latestHistoryTime").innerText = "---";
+                document.getElementById("emptyMessage").innerText =
+                    "Chưa có dữ liệu lịch sử. Hệ thống sẽ tự lưu mỗi 30 giây khi dữ liệu ONLINE.";
+                drawLineChart("tempChart", [], [], "°C");
+                drawLineChart("humChart",  [], [], "%");
+                return;
+            }
+
+            document.getElementById("emptyMessage").innerText = "";
+
+            const labels    = records.map(r => r.server_datetime);
+            const tempVals  = records.map(r => Number(r.temperature));
+            const humVals   = records.map(r => Number(r.humidity));
+
+            document.getElementById("latestHistoryTime").innerText =
+                records[records.length - 1].server_datetime;
+
+            drawLineChart("tempChart", labels, tempVals, "°C");
+            drawLineChart("humChart",  labels, humVals,  "%");
+
+        } catch (e) {
+            console.log("Lỗi tải dữ liệu lịch sử:", e);
+            document.getElementById("emptyMessage").innerText = "Không tải được dữ liệu lịch sử.";
+        }
+    }
+
+    /* ========================================================
+       KHỞI ĐỘNG
+    ======================================================== */
+    loadData();
+    loadHistory();
+    loadControlState();
+
+    setInterval(loadData,    1000);
+    setInterval(loadHistory, 5000);
+    // Đồng bộ trạng thái điều khiển mỗi 3 giây
+    // (phòng khi có người thay đổi từ thiết bị khác)
+    setInterval(loadControlState, 3000);
+</script>
+</body>
+</html>
