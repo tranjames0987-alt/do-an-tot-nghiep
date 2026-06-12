@@ -19,12 +19,12 @@ app = Flask(__name__)
 # ======================================================
 # CẤU HÌNH TELEGRAM
 # ======================================================
-TELEGRAM_BOT_TOKEN = "8821278551:AAH9H7rvA3l8rV0swFOld2FLx3Ng6q6LRew"   
-TELEGRAM_CHAT_ID   = "8282154801"    
+TELEGRAM_BOT_TOKEN = "8821278551:AAH9H7rvA3l8rV0swFOld2FLx3Ng6q6LRew"
+TELEGRAM_CHAT_ID   = "8282154801"
 # Ngưỡng cảnh báo
 TEMP_HIGH = 28.0
 TEMP_LOW  = 22.0
-HUM_HIGH  = 80.0
+HUM_HIGH  = 60.0
 HUM_LOW   = 40.0
 
 # Chống spam: mỗi loại cảnh báo chỉ gửi 1 lần / 5 phút
@@ -140,13 +140,15 @@ latest_data = {
 }
 
 # ======================================================
-# Trạng thái điều khiển quạt
+# Trạng thái điều khiển quạt + còi
 # mode: "auto" | "manual"
-# fan:  True = bật, False = tắt
+# fan:    True = bật, False = tắt  (hiệu lực khi mode == "manual")
+# buzzer: True = bật, False = tắt  (hiệu lực khi mode == "manual")
 # ======================================================
 control_state = {
-    "mode": "auto",   # "auto" hoặc "manual"
-    "fan": False      # chỉ có hiệu lực khi mode == "manual"
+    "mode":   "auto",
+    "fan":    False,
+    "buzzer": False
 }
 
 # Socket client hiện tại (để gửi lệnh về Arduino)
@@ -186,9 +188,9 @@ def parse_sensor_data(raw_data):
     if len(parts) < 3:
         return None
 
-    pos_raw = parts[0]
+    pos_raw     = parts[0]
     temperature = parts[1]
-    humidity = parts[2]
+    humidity    = parts[2]
 
     device_time = parts[3] if len(parts) >= 4 else "--:--"
     device_date = parts[4] if len(parts) >= 5 else "----/--/--"
@@ -196,13 +198,13 @@ def parse_sensor_data(raw_data):
     pos = pos_raw[1:] if pos_raw.startswith("P") else pos_raw
 
     return {
-        "pos": pos,
+        "pos":         pos,
         "temperature": temperature,
-        "humidity": humidity,
+        "humidity":    humidity,
         "device_time": device_time,
         "device_date": device_date,
         "server_time": datetime.now().strftime("%H:%M:%S"),
-        "status": "ONLINE"
+        "status":      "ONLINE"
     }
 
 
@@ -262,11 +264,13 @@ def tcp_server():
                             # Kiểm tra và gửi cảnh báo Telegram
                             check_and_alert(latest_data)
 
-                            # Phản hồi: gửi OK + lệnh điều khiển nếu manual
+                            # Phản hồi: gửi lệnh điều khiển xuống Arduino
                             try:
                                 if control_state["mode"] == "manual":
-                                    fan_cmd = "fan=on" if control_state["fan"] else "fan=off"
-                                    client.sendall((fan_cmd + "\n").encode("utf-8"))
+                                    fan_cmd    = "fan=on"    if control_state["fan"]    else "fan=off"
+                                    buzzer_cmd = "buzzer=on" if control_state["buzzer"] else "buzzer=off"
+                                    client.sendall((fan_cmd    + "\n").encode("utf-8"))
+                                    client.sendall((buzzer_cmd + "\n").encode("utf-8"))
                                 else:
                                     client.sendall(b"mode=auto\n")
                             except OSError:
@@ -341,8 +345,8 @@ def update_data():
 def api_latest():
     response = jsonify(latest_data)
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    response.headers["Pragma"] = "no-cache"
-    response.headers["Expires"] = "0"
+    response.headers["Pragma"]        = "no-cache"
+    response.headers["Expires"]       = "0"
     return response
 
 
@@ -355,14 +359,14 @@ def api_history():
     """
 
     data = {
-        "total": get_history_count(),
+        "total":   get_history_count(),
         "records": get_history_records(limit=15)
     }
 
     response = jsonify(data)
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    response.headers["Pragma"] = "no-cache"
-    response.headers["Expires"] = "0"
+    response.headers["Pragma"]        = "no-cache"
+    response.headers["Expires"]       = "0"
 
     return response
 
@@ -394,8 +398,10 @@ def api_control_mode():
     if mode == "auto":
         send_command_to_arduino("mode=auto")
     else:
-        fan_cmd = "fan=on" if control_state["fan"] else "fan=off"
+        fan_cmd    = "fan=on"    if control_state["fan"]    else "fan=off"
+        buzzer_cmd = "buzzer=on" if control_state["buzzer"] else "buzzer=off"
         send_command_to_arduino(fan_cmd)
+        send_command_to_arduino(buzzer_cmd)
 
     print(f"[CONTROL] Mode → {mode}")
     return jsonify({"ok": True, "control": control_state})
@@ -421,6 +427,29 @@ def api_control_fan():
     send_command_to_arduino(fan_cmd)
 
     print(f"[CONTROL] Fan → {'ON' if control_state['fan'] else 'OFF'}")
+    return jsonify({"ok": True, "control": control_state})
+
+
+@app.route("/api/control/buzzer", methods=["POST"])
+def api_control_buzzer():
+    """
+    Bật / tắt còi thủ công (chỉ có tác dụng khi mode == 'manual').
+    Body JSON: { "buzzer": true } hoặc { "buzzer": false }
+    """
+    data = request.get_json(silent=True) or {}
+
+    if "buzzer" not in data:
+        return jsonify({"ok": False, "message": "Thiếu trường 'buzzer'"}), 400
+
+    if control_state["mode"] != "manual":
+        return jsonify({"ok": False, "message": "Chỉ có thể điều khiển còi khi ở chế độ Manual"}), 400
+
+    control_state["buzzer"] = bool(data["buzzer"])
+
+    buzzer_cmd = "buzzer=on" if control_state["buzzer"] else "buzzer=off"
+    send_command_to_arduino(buzzer_cmd)
+
+    print(f"[CONTROL] Buzzer → {'ON' if control_state['buzzer'] else 'OFF'}")
     return jsonify({"ok": True, "control": control_state})
 
 
