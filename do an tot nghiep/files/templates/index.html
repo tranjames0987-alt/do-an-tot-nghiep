@@ -173,11 +173,11 @@
             color: #111827;
         }
 
-        /* Khu vực điều khiển quạt (chỉ hiện khi Manual) */
+        /* Khu vực điều khiển thiết bị (chỉ hiện khi Manual) */
         .fan-control {
             display: none;
-            align-items: center;
-            gap: 24px;
+            align-items: flex-start;
+            gap: 0;
             flex-wrap: wrap;
             background: #f9fafb;
             border: 1px solid #e5e7eb;
@@ -187,6 +187,25 @@
 
         .fan-control.visible {
             display: flex;
+        }
+
+        /* Mỗi nhóm điều khiển (quạt / còi) */
+        .device-group {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            flex-wrap: wrap;
+            flex: 1;
+            min-width: 240px;
+        }
+
+        /* Đường kẻ phân cách giữa quạt và còi */
+        .device-divider {
+            width: 1px;
+            background: #e5e7eb;
+            align-self: stretch;
+            margin: 0 20px;
+            min-height: 60px;
         }
 
         .fan-state {
@@ -213,7 +232,7 @@
         .fan-badge.on  { background: #dcfce7; color: #16a34a; }
         .fan-badge.off { background: #fee2e2; color: #dc2626; }
 
-        /* Nút bật / tắt quạt */
+        /* Nút bật / tắt */
         .fan-toggle-btn {
             padding: 13px 32px;
             border: none;
@@ -349,6 +368,7 @@
             .value { font-size: 36px; }
             .container { margin: 20px auto; }
             .fan-control { flex-direction: column; align-items: flex-start; }
+            .device-divider { width: 100%; height: 1px; min-height: unset; margin: 16px 0; }
         }
     </style>
 </head>
@@ -397,10 +417,10 @@
     </div>
 
     <!-- ======================================================
-         ĐIỀU KHIỂN QUẠT
+         ĐIỀU KHIỂN QUẠT + CÒI
     ====================================================== -->
     <div class="control-section-title">
-        <h2>Điều khiển quạt</h2>
+        <h2>Điều khiển thiết bị</h2>
         <p>Chọn chế độ tự động hoặc điều khiển thủ công</p>
     </div>
 
@@ -418,21 +438,37 @@
 
         <!-- Mô tả chế độ hiện tại -->
         <p class="mode-info" id="modeDesc">
-            Chế độ hiện tại: <span>Tự động</span> — Quạt tự bật/tắt theo nhiệt độ (ngưỡng 28 °C).
+            Chế độ hiện tại: <span>Tự động</span> — Quạt và còi tự điều khiển theo nhiệt độ (ngưỡng 28 °C).
         </p>
 
-        <!-- Khu vực bật/tắt quạt (chỉ hiện khi Manual) -->
+        <!-- Khu vực bật/tắt quạt + còi (chỉ hiện khi Manual) -->
         <div class="fan-control" id="fanControl">
-            <div class="fan-state">
-                <span class="fan-state-label">Trạng thái quạt</span>
-                <span class="fan-badge off" id="fanBadge">TẮT</span>
+
+            <!-- Nhóm: Quạt -->
+            <div class="device-group">
+                <div class="fan-state">
+                    <span class="fan-state-label">Trạng thái quạt</span>
+                    <span class="fan-badge off" id="fanBadge">TẮT</span>
+                </div>
+                <button class="fan-toggle-btn btn-turn-on" id="fanBtn" onclick="toggleFan()">
+                    🔌 BẬT QUẠT
+                </button>
             </div>
 
-            <button class="fan-toggle-btn btn-turn-on" id="fanBtn" onclick="toggleFan()">
-                🔌 BẬT QUẠT
-            </button>
+            <!-- Đường kẻ phân cách -->
+            <div class="device-divider"></div>
 
-            <span class="fan-hint">Lệnh được gửi tới Arduino ngay lập tức.</span>
+            <!-- Nhóm: Còi -->
+            <div class="device-group">
+                <div class="fan-state">
+                    <span class="fan-state-label">Trạng thái còi</span>
+                    <span class="fan-badge off" id="buzzerBadge">TẮT</span>
+                </div>
+                <button class="fan-toggle-btn btn-turn-on" id="buzzerBtn" onclick="toggleBuzzer()">
+                    🔔 BẬT CÒI
+                </button>
+            </div>
+
         </div>
 
         <div class="control-msg" id="controlMsg"></div>
@@ -495,16 +531,18 @@
     /* ========================================================
        ĐIỀU KHIỂN AUTO / MANUAL
     ======================================================== */
-    let _mode = "auto";
-    let _fan  = false;
+    let _mode   = "auto";
+    let _fan    = false;
+    let _buzzer = false;
 
     async function loadControlState() {
         try {
             const res = await fetch("/api/control");
             if (!res.ok) return;
             const data = await res.json();
-            _mode = data.mode;
-            _fan  = data.fan;
+            _mode   = data.mode;
+            _fan    = data.fan;
+            _buzzer = data.buzzer ?? false;
             renderControl();
         } catch (e) {
             console.warn("Không lấy được trạng thái điều khiển:", e);
@@ -521,8 +559,9 @@
             });
             const data = await res.json();
             if (data.ok) {
-                _mode = data.control.mode;
-                _fan  = data.control.fan;
+                _mode   = data.control.mode;
+                _fan    = data.control.fan;
+                _buzzer = data.control.buzzer ?? false;
                 renderControl();
             } else {
                 showMsg(data.message || "Lỗi không xác định");
@@ -552,6 +591,26 @@
         }
     }
 
+    async function toggleBuzzer() {
+        showMsg("");
+        try {
+            const res = await fetch("/api/control/buzzer", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ buzzer: !_buzzer })
+            });
+            const data = await res.json();
+            if (data.ok) {
+                _buzzer = data.control.buzzer;
+                renderControl();
+            } else {
+                showMsg(data.message || "Lỗi không xác định");
+            }
+        } catch (e) {
+            showMsg("Lỗi kết nối server");
+        }
+    }
+
     function renderControl() {
         const btnAuto   = document.getElementById("btnAuto");
         const btnManual = document.getElementById("btnManual");
@@ -566,10 +625,10 @@
 
         // Mô tả
         if (_mode === "auto") {
-            modeDesc.innerHTML = 'Chế độ hiện tại: <span>Tự động</span> — Quạt tự bật/tắt theo nhiệt độ (ngưỡng 28 °C).';
+            modeDesc.innerHTML = 'Chế độ hiện tại: <span>Tự động</span> — Quạt và còi tự điều khiển theo nhiệt độ (ngưỡng 28 °C).';
             fanCtrl.classList.remove("visible");
         } else {
-            modeDesc.innerHTML = 'Chế độ hiện tại: <span>Thủ công</span> — Bạn kiểm soát hoàn toàn trạng thái quạt.';
+            modeDesc.innerHTML = 'Chế độ hiện tại: <span>Thủ công</span> — Bạn kiểm soát hoàn toàn trạng thái quạt và còi.';
             fanCtrl.classList.add("visible");
         }
 
@@ -584,6 +643,21 @@
             fanBadge.className   = "fan-badge off";
             fanBtn.textContent   = "🔌 BẬT QUẠT";
             fanBtn.className     = "fan-toggle-btn btn-turn-on";
+        }
+
+        // Badge và nút còi
+        const buzzerBadge = document.getElementById("buzzerBadge");
+        const buzzerBtn   = document.getElementById("buzzerBtn");
+        if (_buzzer) {
+            buzzerBadge.textContent = "ĐANG BẬT";
+            buzzerBadge.className   = "fan-badge on";
+            buzzerBtn.textContent   = "🔕 TẮT CÒI";
+            buzzerBtn.className     = "fan-toggle-btn btn-turn-off";
+        } else {
+            buzzerBadge.textContent = "TẮT";
+            buzzerBadge.className   = "fan-badge off";
+            buzzerBtn.textContent   = "🔔 BẬT CÒI";
+            buzzerBtn.className     = "fan-toggle-btn btn-turn-on";
         }
     }
 
@@ -706,9 +780,9 @@
 
             document.getElementById("emptyMessage").innerText = "";
 
-            const labels    = records.map(r => r.server_datetime);
-            const tempVals  = records.map(r => Number(r.temperature));
-            const humVals   = records.map(r => Number(r.humidity));
+            const labels   = records.map(r => r.server_datetime);
+            const tempVals = records.map(r => Number(r.temperature));
+            const humVals  = records.map(r => Number(r.humidity));
 
             document.getElementById("latestHistoryTime").innerText =
                 records[records.length - 1].server_datetime;
@@ -729,10 +803,8 @@
     loadHistory();
     loadControlState();
 
-    setInterval(loadData,    1000);
-    setInterval(loadHistory, 5000);
-    // Đồng bộ trạng thái điều khiển mỗi 3 giây
-    // (phòng khi có người thay đổi từ thiết bị khác)
+    setInterval(loadData,         1000);
+    setInterval(loadHistory,      5000);
     setInterval(loadControlState, 3000);
 </script>
 </body>
